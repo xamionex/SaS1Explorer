@@ -1,6 +1,7 @@
 using MapEdit;
 using ProjectTower;
 using ProjectTower.character;
+using ProjectTower.director;
 using ProjectTower.gamestate;
 using ProjectTower.particles;
 using ProjectTower.player;
@@ -168,14 +169,40 @@ namespace SaS1Explorer.Inspectors
             if (Game1.game == null || CharMgr.character == null)
                 return null;
 
-            float bestDist = 90000f;
-            object best = null;
-
-            // The game renders through ScrollManager; mouse is in window pixels.
             var device = UIManager.Device;
             if (device == null)
                 return null;
+
+            if (TryGetSplitPlayers(out Player leftPlayer, out Player rightPlayer))
+            {
+                float halfWidthPixels = device.Viewport.Width / 2f;
+                bool rightHalf = mouseScreenPos.X >= halfWidthPixels;
+                Player camPlayer = rightHalf ? rightPlayer : leftPlayer;
+                var localMouse = new Vector2(
+                    mouseScreenPos.X - (rightHalf ? halfWidthPixels : 0f),
+                    mouseScreenPos.Y);
+
+                ScrollState saved = SaveScrollState();
+                try
+                {
+                    SetSplitCamera(camPlayer.camMgr);
+                    float splitScale = device.Viewport.Height / Math.Max(1f, ScrollManager.screenSize.Y);
+                    return HitTestWorld(localMouse, splitScale);
+                }
+                finally
+                {
+                    RestoreScrollState(saved);
+                }
+            }
+
             float scale = device.Viewport.Height / Math.Max(1f, ScrollManager.screenSize.Y);
+            return HitTestWorld(mouseScreenPos, scale);
+        }
+
+        private object HitTestWorld(Vector2 mouseScreenPos, float scale)
+        {
+            float bestDist = 90000f;
+            object best = null;
 
             // Characters
             var chars = CharMgr.character;
@@ -235,6 +262,74 @@ namespace SaS1Explorer.Inspectors
             }
 
             return best;
+        }
+
+        private static bool TryGetSplitPlayers(out Player leftPlayer, out Player rightPlayer)
+        {
+            leftPlayer = null;
+            rightPlayer = null;
+
+            if (!GameStateManager.splitScreenCoopMode)
+                return false;
+
+            int coop = GameStateManager.coopPlayerIdx;
+            if (coop < 0 || PlayerMgr.player == null || coop >= PlayerMgr.player.Length)
+                return false;
+
+            Player p1 = GameStateManager.GetMainPlayer();
+            Player p2 = PlayerMgr.player[coop];
+            if (p1?.camMgr == null || p2?.camMgr == null)
+                return false;
+
+            leftPlayer = p1;
+            rightPlayer = p2;
+            return true;
+        }
+
+        private struct ScrollState
+        {
+            public Vector2 ScreenSize;
+            public Vector2 Scroll;
+            public float Zoom;
+            public Vector2 TopLeft;
+            public Vector2 BottomRight;
+        }
+
+        private static ScrollState SaveScrollState()
+        {
+            return new ScrollState
+            {
+                ScreenSize = ScrollManager.screenSize,
+                Scroll = ScrollManager.scroll,
+                Zoom = ScrollManager.zoom,
+                TopLeft = ScrollManager.tL,
+                BottomRight = ScrollManager.bR
+            };
+        }
+
+        private static void RestoreScrollState(ScrollState state)
+        {
+            ScrollManager.screenSize = state.ScreenSize;
+            ScrollManager.scroll = state.Scroll;
+            ScrollManager.zoom = state.Zoom;
+            ScrollManager.UpdateCannedValues();
+            ScrollManager.tL = state.TopLeft;
+            ScrollManager.bR = state.BottomRight;
+        }
+
+        private static void SetSplitCamera(CamMgr cam)
+        {
+            if (cam == null || ScrollManager.totalScreenSize.X <= 1f)
+                return;
+
+            ScrollManager.screenSize = new Vector2(
+                ScrollManager.totalScreenSize.X / 2f,
+                ScrollManager.totalScreenSize.Y);
+            ScrollManager.scroll = cam.scroll;
+            ScrollManager.zoom = cam.zoom;
+            ScrollManager.UpdateCannedValues();
+            ScrollManager.tL = ScrollManager.GetRealLoc(Vector2.Zero, 1f);
+            ScrollManager.bR = ScrollManager.GetRealLoc(ScrollManager.screenSize, 1f);
         }
 
         public override void Construct()

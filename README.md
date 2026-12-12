@@ -2,9 +2,8 @@
 
 Note: AI was used for writing some of the code in this mod
 
-An in-game runtime inspector, object explorer and C# REPL for Salt and Sanctuary. This is a
-full-parity port of SaS2Explorer, which is itself a port of UnityExplorer re-targeted to the
-game's engine.
+An in-game runtime inspector, object explorer and C# REPL for Salt and Sanctuary. This is a port
+of SaS2Explorer, which is itself a port of UnityExplorer re-targeted to the game's engine.
 
 This mod is part of the Salt and Sacrifice mod port for Salt and Sanctuary. It requires
 [SaltedBepInEx](https://github.com/xamionex/SaltedBepInEx).
@@ -29,6 +28,16 @@ This mod is part of the Salt and Sacrifice mod port for Salt and Sanctuary. It r
 
 - The game is MonoGame/FNA, not Unity. The Unity object model is replaced with the game's own
   entities.
+- In split-screen co-op, mouse inspect maps the left half to the main player and the right half
+  to the co-op player.
+- While the explorer is open, the game's raw text screens and mouse-only menu controls are
+  blocked so typing and clicking stay in the explorer.
+- The explorer redraws the game cursor with MouseMgr.isActive and the activeFrame timer, so it
+  fades out after ten seconds without input and returns on the next mouse move.
+- Log line counts are measured lazily and cached against font generation, language and the
+  actual wrap width, so a font or language change does not leave a stale count.
+- Only the hotkey and game log options are registered. Unity-only config keys from older builds
+  are ignored.
 - In-game verification is still pending. Expect rough edges.
 - `PORTING_NOTES.md` documents the SaS2Explorer to SaS1Explorer engine mapping.
 

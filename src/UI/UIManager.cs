@@ -381,12 +381,15 @@ public static class UIManager
             // Draw our own cursor on top, using the same tile and orientation as
             // the vanilla gameplay cursor (rotation 0.7853982, origin (0, 32)).
             // The vanilla cursor is hidden by a MouseMgr.Draw prefix while the
-            // explorer is open.
-            if (InterfaceRender.interfaceTex != null)
+            // explorer is open. Mirror its visibility timer and fade: after the
+            // last mouse or keyboard input activeFrame counts down from 10 and
+            // the game passes it as the sprite alpha, so the cursor fades out
+            // over the final second and appears again on the next mouse move.
+            if (MouseMgr.isActive && InterfaceRender.interfaceTex != null)
             {
                 SpriteTools.sprite.Draw(InterfaceRender.interfaceTex, MouseMgr.mLoc,
                     new Rectangle?(new Rectangle(1344, 192, 64, 64)),
-                    new Color(1f, 1f, 1f, 1f),
+                    new Color(1f, 1f, 1f, MouseMgr.activeFrame),
                     0.7853982f, new Vector2(0f, 32f), ScrollManager.GetHdFactor(),
                     SpriteEffects.None, 1f);
             }

@@ -144,31 +144,48 @@ public static class SignatureHighlighter
         return sb.ToString();
     }
 
-    /// <summary>Strips the color markup tags and legacy markup chars.</summary>
+    /// <summary>
+    /// Strips the color markup tags and legacy markup chars while keeping real angle brackets,
+    /// so generic types such as List&lt;int&gt; stay intact for filters and hook names.
+    /// </summary>
     public static string RemoveHighlighting(string input)
     {
         if (string.IsNullOrEmpty(input)) return input;
 
         var sb = new StringBuilder(input.Length);
-        bool inTag = false;
-        foreach (var c in input)
+        int i = 0;
+        while (i < input.Length)
         {
-            if (c == '<')
+            if (input[i] == '<')
             {
-                inTag = true;
+                int close = input.IndexOf('>', i + 1);
+                if (close > i)
+                {
+                    string tag = input.Substring(i, close - i + 1);
+                    if (tag.StartsWith("<color=", StringComparison.OrdinalIgnoreCase) ||
+                        tag.Equals("</color>", StringComparison.OrdinalIgnoreCase))
+                    {
+                        i = close + 1;
+                        continue;
+                    }
+                }
+            }
+
+            char c = input[i];
+            // Legacy markup chars are U+02EA..U+02FB (and U+02AC..U+02AD)
+            if (c >= '\u02ea' && c <= '\u02fb')
+            {
+                i++;
                 continue;
             }
-            if (inTag)
+            if (c == '\u02ac' || c == '\u02ad')
             {
-                if (c == '>')
-                    inTag = false;
+                i++;
                 continue;
             }
 
-            // Legacy markup chars are U+02EA..U+02FB (and U+02AC..U+02AD)
-            if (c >= '\u02ea' && c <= '\u02fb') continue;
-            if (c == '\u02ac' || c == '\u02ad') continue;
             sb.Append(c);
+            i++;
         }
         return sb.ToString();
     }

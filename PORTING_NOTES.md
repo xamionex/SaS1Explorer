@@ -55,6 +55,12 @@ SaS1 has no re-usable `PlayerKeyboard`. `SaS1Keyboard` subscribes to
 `GlobalInputMgr.ks`. Reference counting keeps the OS text input alive while
 multiple fields are focused and releases it when the explorer closes.
 
+The game's name and randomizer seed screens also use `TextInputEXT`. The
+adapter detects those screens, leaves their OS text input running, and only
+subscribes to its events instead of starting a second one. The game's
+`OnTextInput` handlers are skipped while the explorer is open, and stopping
+the explorer never stops text input that a game screen still owns.
+
 ## Mouse
 
 - Clicks are captured in a `MouseMgr.Update` postfix. While the explorer is
@@ -81,6 +87,10 @@ multiple fields are focused and releases it when the explorer closes.
   directly; that method is stubbed to return -1 while the explorer is open.
 - The mouse click/wheel capture above covers the draw-time mouse handlers in
   the inventory and dialog menus.
+- The remaining raw input polls are skipped while the explorer is open:
+  `NameCharacter.SelectedUpdate`, `SelectName.SelectedUpdate`,
+  `SetRandomizerSeed.SelectedUpdate`, `RemapKey.SelectedUpdate` and
+  `InterfaceRender.DrawQuantityBox`.
 
 ## Object providers
 
@@ -94,46 +104,46 @@ multiple fields are focused and releases it when the explorer closes.
 
 ## Options
 
-The same config surface is kept. SaS2-only row labels were adapted:
+Only the working options are registered:
 
-- `log_unity_debug` now mirrors `Common.gamestate.GameLog.WriteLog` into the
+- `log_unity_debug` mirrors `Common.gamestate.GameLog.WriteLog` into the
   explorer Log tab (default off). The key name is kept for config parity.
 - The default hotkey stays F4. SaS1 DevTools uses F9 and Tweaks uses F1-F3.
 - `Force_Unlock_Mouse`, `Disable_EventSystem_Override`,
-  `Disable_Setup_Force_ReLoad_ManagedAssemblies` and
-  `Bypass_UniverseLib_ICall` are kept as config entries for parity but have no
-  effect in SaS1, because those subsystems do not exist.
+  `Disable_Setup_Force_ReLoad_ManagedAssemblies`, `Bypass_UniverseLib_ICall`,
+  `startup_delay_time`, `show_explorer_notification`, `auto_close_inspector`
+  and `default_inspector_tab` are no longer registered because they had no
+  effect in SaS1. Old config keys are ignored.
 
 ## Blockers and unverified items
 
-No subsystem was removed. Everything compiles, but the game was not launched
-during the port (multiple agents shared the install), so the following need
-in-game verification:
+No subsystem was removed. The plugin loads with the full mod set. The following still need
+focused in-game checks:
 
 1. Mono.CSharp REPL. The same net45 `Mono.CSharp.dll` used by SaS2Explorer is
    shipped. If the evaluator fails under Salt's Mono runtime, the exact
    exception is logged by `ConsoleController.DisableConsole` and the rest of
    the explorer keeps working.
 2. `TextInputEXT` text entry in every field (click to focus, Enter to submit,
-   Escape to unfocus). The adapter mirrors the vanilla name-entry screen.
+   Escape to unfocus) and the name/seed screen ownership handoff.
 3. Inline markup rendering and word wrap in the game's glyph font.
-4. Mouse inspect hit-testing against the live camera (uses
-   `ScrollManager.GetScreenLoc(loc, 0)`).
+4. Mouse inspect hit-testing against the live camera, including both halves of
+   split-screen co-op.
 5. Hooks: temporary patch compilation and Harmony apply/unapply.
 6. All inspector editors (string, enum, color, struct, list, dictionary) and
    the method argument editor.
 
-Known limitation: in local split-screen co-op, `ScrollManager.GetScreenLoc`
-returns coordinates for one half of the screen. Mouse inspect is correct for
-the half whose camera is active but does not add the right-half offset. The
-overlay UI itself always spans the whole window.
+In split-screen co-op, mouse inspect now maps the left half to the main player
+and the right half to the co-op player. The overlay UI itself always spans the
+whole window.
 
 ## Deliberate differences from SaS2Explorer
 
 - UI text is scaled by the viewport scale so the virtual 1080p layout keeps
   its proportions at resolutions other than 1080p.
-- `RuntimeHelper` no longer blacklists `Microsoft.Xna.Framework`; those types
-  are safe plain managed types in FNA and are useful to inspect.
+- `RuntimeHelper` restores the SaS2 engine blacklist for
+  `Microsoft.Xna.Framework` and `Microsoft.Xna.Framework.Graphics`. Game types
+  that contain FNA values remain inspectable; engine internals do not.
 - `GameUI` renders tags and wrapping itself instead of relying on engine
   support that SaS1 does not have.
 - The log line count is cached per message instead of being recomputed every

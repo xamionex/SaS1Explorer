@@ -53,6 +53,7 @@ public static class ExplorerCore
     public static void OnUnload()
     {
         Initialized = false;
+        SaS1Explorer.Config.BepInExConfigHandler.StopConfigWatcher();
         try { UIManager.SetExplorerActive(false); } catch { }
         SaS1Explorer.Input.SaS1Keyboard.StopAll();
         UIManager.DestroyUI();

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using ProjectTower.config;
 using Color = Microsoft.Xna.Framework.Color;
 using Vector2 = Microsoft.Xna.Framework.Vector2;
 
@@ -18,6 +19,12 @@ public class LogPanel : PanelBase
         public LogType Type;
         public float Time;
         public int LineCount;
+
+        /// <summary>Font/language generation the cached LineCount was measured with.</summary>
+        public int LineCountFontKey = -1;
+
+        /// <summary>Virtual wrap width the cached LineCount was measured with.</summary>
+        public float LineCountWidth = -1f;
     }
 
     private static readonly List<LogItem> Logs = [];
@@ -42,7 +49,7 @@ public class LogPanel : PanelBase
     // at the 0.45 scale used here that is 27px per line.
     private const float LogFontSize = 0.45f;
     private const float LineHeight = 60f * LogFontSize;
-    private const float LogMaxWidth = 1880f;
+    private const float TextMargin = 40f;
 
     public LogPanel() : base() { }
 
@@ -54,8 +61,7 @@ public class LogPanel : PanelBase
         {
             Message = message,
             Type = logType,
-            Time = Environment.TickCount,
-            LineCount = GameUI.CountWrappedLines(message, LogFontSize, LogMaxWidth, 1f)
+            Time = Environment.TickCount
         });
         if (Logs.Count > 5000)
             Logs.RemoveRange(0, Logs.Count - 5000);
@@ -139,13 +145,31 @@ public class LogPanel : PanelBase
         autoToggle.OnValueChanged += v => _autoScroll = v;
     }
 
+    /// <summary>
+    /// Generation key for wrapped line counts. The game sets Text.loaded after
+    /// its glyph textures and tables are ready; the language selects the glyph
+    /// table used for non-Latin text. Rendering scale does not affect the count,
+    /// because wrapping is measured in virtual layout units.
+    /// </summary>
+    private static int GetFontCacheKey()
+        => ProjectTower.hud.Text.loaded ? ConfigMgr.language + 1 : 0;
+
     /// <summary>Wrapped line count cached on the log item.</summary>
-    private static int GetLineCount(LogItem item)
+    private static int GetLineCount(LogItem item, float wrapWidth)
     {
         if (item == null)
             return 1;
-        if (item.LineCount <= 0)
-            item.LineCount = GameUI.CountWrappedLines(item.Message, LogFontSize, LogMaxWidth, 1f);
+
+        int fontKey = GetFontCacheKey();
+        if (item.LineCount <= 0 || item.LineCountFontKey != fontKey ||
+            Math.Abs(item.LineCountWidth - wrapWidth) > 0.5f)
+        {
+            // Before Text.Init this stores the fallback approximation under key
+            // 0; it is replaced by a real measurement once the font is ready.
+            item.LineCount = GameUI.CountWrappedLines(item.Message, LogFontSize, wrapWidth, 1f);
+            item.LineCountFontKey = fontKey;
+            item.LineCountWidth = wrapWidth;
+        }
         return item.LineCount;
     }
 
@@ -157,9 +181,10 @@ public class LogPanel : PanelBase
         // Content area is below the search + filter rows, inside the panel.
         var contentTop = SearchHeight + FilterHeight + Margin;
         var contentBottom = ContentRoot.Rect.Height - Margin;
+        var wrapWidth = ContentRoot.Rect.Width - TextMargin;
         _contentHeight = 0f;
         foreach (var item in FilteredLogs)
-            _contentHeight += GetLineCount(item) * LineHeight;
+            _contentHeight += GetLineCount(item, wrapWidth) * LineHeight;
 
         var visible = contentBottom - contentTop;
         if (_autoScroll)
@@ -184,13 +209,14 @@ public class LogPanel : PanelBase
         var contentRect = ContentRoot.GetAbsoluteRect();
         var contentTop = SearchHeight + FilterHeight + Margin;
         var contentBottom = contentRect.Height - Margin;
+        var wrapWidth = contentRect.Width - TextMargin;
 
         // Find the first item at/after the scroll offset (variable row heights).
         int first = 0;
         float acc = 0f;
         for (int i = 0; i < FilteredLogs.Count; i++)
         {
-            float h = GetLineCount(FilteredLogs[i]) * LineHeight;
+            float h = GetLineCount(FilteredLogs[i], wrapWidth) * LineHeight;
             if (acc + h > _scrollOffset)
             {
                 first = i;
@@ -215,9 +241,9 @@ public class LogPanel : PanelBase
                 : item.Type == LogType.Warning ? Color.Yellow : Color.White;
 
             var loc = new Vector2((contentRect.X + 20) * scale, y + 14 * scale);
-            GameUI.DrawTextWrapped(item.Message, loc, color, LogFontSize, (contentRect.Width - 40) * scale, scale);
+            GameUI.DrawTextWrapped(item.Message, loc, color, LogFontSize, wrapWidth * scale, scale);
 
-            y += GetLineCount(item) * LineHeight * scale;
+            y += GetLineCount(item, wrapWidth) * LineHeight * scale;
         }
     }
 }

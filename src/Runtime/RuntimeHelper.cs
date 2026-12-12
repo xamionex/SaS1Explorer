@@ -12,14 +12,15 @@ namespace SaS1Explorer.Runtime;
 /// </summary>
 public static class RuntimeHelper
 {
-    // Members that crash the game when reflected on. FNA types are plain
-    // managed structs in Salt and Sanctuary, so nothing needs blacklisting.
-    private static readonly HashSet<string> Blacklist = [];
-
-    static RuntimeHelper()
+    // Members that crash the game when reflected on. FNA engine internals are not safe to invoke
+    // from the inspector or Harmony hooks, so keep them out like SaS2Explorer does. Game types that
+    // contain FNA values are still inspectable; only members declared in the engine namespaces are
+    // blocked.
+    private static readonly HashSet<string> Blacklist = new HashSet<string>
     {
-        // Intentionally empty. Kept so the ported call sites stay unchanged.
-    }
+        "Microsoft.Xna.Framework",
+        "Microsoft.Xna.Framework.Graphics"
+    };
 
     public static bool IsBlacklisted(MemberInfo member)
     {

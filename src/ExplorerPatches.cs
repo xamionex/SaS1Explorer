@@ -8,6 +8,8 @@ using ProjectTower;
 using ProjectTower.config;
 using ProjectTower.gamestate;
 using ProjectTower.hud;
+using ProjectTower.menu.levels;
+using ProjectTower.menu.levels.options;
 using ProjectTower.player;
 using SaS1Explorer.Config;
 using SaS1Explorer.UI;
@@ -213,6 +215,36 @@ public static class ExplorerPatches
     public static bool MouseMgrDrawPrefix()
         => !UIManager.ExplorerActive;
 
+    // These menus read the raw keyboard or mouse instead of the InputProfile, so the normal
+    // input block does not reach them. Skip their update while the explorer owns input.
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(NameCharacter), nameof(NameCharacter.SelectedUpdate))]
+    public static bool NameCharacterSelectedUpdatePrefix()
+        => !UIManager.ExplorerActive;
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(SelectName), nameof(SelectName.SelectedUpdate))]
+    public static bool SelectNameSelectedUpdatePrefix()
+        => !UIManager.ExplorerActive;
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(RemapKey), nameof(RemapKey.SelectedUpdate))]
+    public static bool RemapKeySelectedUpdatePrefix()
+        => !UIManager.ExplorerActive;
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(InterfaceRender), nameof(InterfaceRender.DrawQuantityBox))]
+    public static bool DrawQuantityBoxPrefix()
+        => !UIManager.ExplorerActive;
+
+    // The game's text screens subscribe to TextInputEXT directly. While the explorer is open,
+    // keep their buffers untouched so typing in an explorer field does not edit the game name
+    // or randomizer seed. SaS1Keyboard still receives the same events.
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(NameCharacter), "OnTextInput")]
+    public static bool NameCharacterOnTextInputPrefix()
+        => !UIManager.ExplorerActive;
+
     // Optional mirror of the game's own file log into the explorer Log tab.
     // SaS2 called this "Log Unity Debug"; Salt and Sanctuary has GameLog.
     // GameLog can be written from worker threads (storage jobs), so the
@@ -241,4 +273,31 @@ public static class ExplorerPatches
 
     /// <summary>True while the explorer consumes input.</summary>
     public static bool BlockingInput => _blocking;
+}
+
+/// <summary>
+/// SetRandomizerSeed is internal, so its update and text handler are patched by type name.
+/// Both must be skipped while the explorer owns input, matching the NameCharacter patches.
+/// </summary>
+[HarmonyPatch]
+internal static class RandomizerSeedPatches
+{
+    private static System.Collections.Generic.IEnumerable<MethodBase> TargetMethods()
+    {
+        Type seedType = AccessTools.TypeByName("ProjectTower.menu.levels.SetRandomizerSeed");
+        if (seedType == null)
+            yield break;
+
+        MethodBase selectedUpdate = AccessTools.Method(seedType, "SelectedUpdate");
+        if (selectedUpdate != null)
+            yield return selectedUpdate;
+
+        MethodBase onTextInput = AccessTools.Method(seedType, "OnTextInput");
+        if (onTextInput != null)
+            yield return onTextInput;
+    }
+
+    [HarmonyPrefix]
+    private static bool Prefix()
+        => !UIManager.ExplorerActive;
 }

@@ -5,7 +5,7 @@
         <AssemblyName>amione.SaS1Explorer</AssemblyName>
         <Product>SaS1Explorer</Product>
         <ProductDescription>Runtime inspector, object explorer and C# console for Salt and Sanctuary, a port of SaS2Explorer</ProductDescription>
-        <Version>1.0.0</Version>
+        <Version>1.1.0</Version>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <LangVersion>latest</LangVersion>
         <RestoreAdditionalProjectSources>
@@ -51,10 +51,22 @@
     </Target>
 
     <Target Name="ZipProjectDirectory" AfterTargets="Build">
-        <Exec Command="cd $(RootNamespace)/plugins &amp;&amp; rm -f ../../$(RootNamespace).zip &amp;&amp; zip ../../$(RootNamespace).zip $(AssemblyName).dll Mono.CSharp.dll"
+        <PropertyGroup>
+            <PackageRoot>$(ProjectDir)obj/package</PackageRoot>
+            <PackagePluginDir>$(PackageRoot)/BepInEx/plugins/$(RootNamespace)</PackagePluginDir>
+        </PropertyGroup>
+
+        <!-- Stage the release layout: BepInEx/plugins/$(RootNamespace)/$(AssemblyName).dll plus Mono.CSharp.dll -->
+        <RemoveDir Directories="$(PackageRoot)"/>
+        <MakeDir Directories="$(PackagePluginDir)"/>
+        <Copy SourceFiles="$(ProjectDir)$(RootNamespace)/plugins/$(AssemblyName).dll;$(ProjectDir)$(RootNamespace)/plugins/Mono.CSharp.dll" DestinationFolder="$(PackagePluginDir)"/>
+
+        <Exec Command="cd &quot;$(PackageRoot)&quot; &amp;&amp; rm -f &quot;$(ProjectDir)$(RootNamespace).zip&quot; &amp;&amp; zip -qr &quot;$(ProjectDir)$(RootNamespace).zip&quot; BepInEx"
               Condition="'$(OS)' == 'Unix'"/>
-        <Exec Command="powershell -Command &quot;Remove-Item -Force '$(ProjectDir)$(RootNamespace).zip' -ErrorAction SilentlyContinue; Compress-Archive -Path '$(ProjectDir)$(RootNamespace)\plugins\$(AssemblyName).dll','$(ProjectDir)$(RootNamespace)\plugins\Mono.CSharp.dll' -DestinationPath '$(ProjectDir)$(RootNamespace).zip'&quot;"
+        <Exec Command="powershell -Command &quot;Remove-Item -Force '$(ProjectDir)$(RootNamespace).zip' -ErrorAction SilentlyContinue; Compress-Archive -Path '$(PackageRoot)\BepInEx' -DestinationPath '$(ProjectDir)$(RootNamespace).zip' -Force&quot;"
               Condition="'$(OS)' == 'Windows_NT'"/>
+
+        <RemoveDir Directories="$(PackageRoot)"/>
     </Target>
 
     <Target Name="PostBuildCopyToGameFolder" AfterTargets="Build">
